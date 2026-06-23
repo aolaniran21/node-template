@@ -222,11 +222,15 @@ function Server(serverConfig = {}) {
         }
 
         responseComponents.statusCode = result.status || 200;
-        responseComponents.body.status = 'success';
-        responseComponents.body.message = result.message;
-        responseComponents.body.data = result.data || {};
-
-        expressResponse.status(responseComponents.statusCode).json(responseComponents.body);
+        if (handlerConfiguration.rawResponse || handlerConfiguration.props?.rawResponse) {
+          responseComponents.body = result.data || {};
+          expressResponse.status(responseComponents.statusCode).json(responseComponents.body);
+        } else {
+          responseComponents.body.status = 'success';
+          responseComponents.body.message = result.message;
+          responseComponents.body.data = result.data || {};
+          expressResponse.status(responseComponents.statusCode).json(responseComponents.body);
+        }
       } catch (error) {
         const statusCode = !error.isApplicationError
           ? 500
@@ -242,14 +246,32 @@ function Server(serverConfig = {}) {
         appLogger.error(requestLog, `error: ${statusCode} ${method} ${path}`);
 
         responseComponents.statusCode = statusCode;
-        responseComponents.body.status = 'error';
-        responseComponents.body.message = error.isApplicationError
-          ? error.message
-          : 'Some error occured.';
-        responseComponents.body.errors = error.details || undefined;
-        responseComponents.body.data = error.context;
-
-        expressResponse.status(responseComponents.statusCode).json(responseComponents.body); // Todo: Add a callback config that can be used to handle this in a custom way.
+        if (handlerConfiguration.rawResponse || handlerConfiguration.props?.rawResponse) {
+          responseComponents.body = error.context || {
+            type: null,
+            amount: null,
+            currency: null,
+            debit_account: null,
+            credit_account: null,
+            execute_by: null,
+            status: 'failed',
+            status_reason: error.message || 'Validation error',
+            status_code: error.errorCode || 'SY03',
+            accounts: [],
+          };
+          expressResponse.status(responseComponents.statusCode).json(responseComponents.body);
+        } else {
+          responseComponents.body.status = 'error';
+          responseComponents.body.message = error.isApplicationError
+            ? error.message
+            : 'Some error occured.';
+          if (error.isApplicationError && error.errorCode) {
+            responseComponents.body.code = error.errorCode;
+          }
+          responseComponents.body.errors = error.details || undefined;
+          responseComponents.body.data = error.context;
+          expressResponse.status(responseComponents.statusCode).json(responseComponents.body);
+        }
       } finally {
         if (typeof handlerConfiguration.onResponseEnd === 'function') {
           try {
@@ -274,14 +296,15 @@ function Server(serverConfig = {}) {
   }
 
   function startServer() {
-    app.use((_, res, __) => {
+    app.use((_, res) => {
       // Global 404 Catcher
       res.status(404).json({
         status: 'error',
         message: 'Resource not found.',
       });
     });
-    app.use((err, _, res, __) => {
+    // eslint-disable-next-line no-unused-vars
+    app.use((err, _, res, next) => {
       appLogger.errorX(err, 'global-500-error');
       // Global 500 Catcher
       res.status(500).json({

@@ -1,10 +1,24 @@
 const createStubsDecorator = require('./create-stubs-decorator');
 
 function createStubObject(defaultData) {
-  const createDocument = (overwrites) => ({
-    ...defaultData,
-    ...overwrites,
-  });
+  const collection = [];
+
+  const createDocument = (overwrites) => {
+    const doc = {
+      ...defaultData,
+      ...overwrites,
+    };
+    doc.save = async function () {
+      const idx = collection.findIndex((c) => c._id === this._id);
+      if (idx !== -1) {
+        collection[idx] = { ...this };
+      } else {
+        collection.push(this);
+      }
+      return this;
+    };
+    return doc;
+  };
 
   const dataStubs = {
     create: {},
@@ -18,72 +32,76 @@ function createStubObject(defaultData) {
     createDocument,
   };
 
-  // The stubs that return data should ideally map to the same model schema (and maybe some validations too): TODO
   dataStubs.create.default = function (data) {
-    return createDocument(data);
+    const doc = createDocument(data);
+    collection.push(doc);
+    return doc;
   };
 
   dataStubs.createMany.default = function (data) {
-    return data.entries.map(createDocument);
+    const docs = data.entries.map(createDocument);
+    collection.push(...docs);
+    return docs;
   };
 
   dataStubs.findOne.default = function (configuration) {
-    return createDocument(configuration.query);
+    const query = configuration?.query || configuration || {};
+    const found = collection.find((item) =>
+      Object.keys(query).every((key) => item[key] === query[key])
+    );
+    return found ? createDocument(found) : null;
   };
 
   dataStubs.findMany.default = function (configuration) {
-    const many = [];
+    const query = configuration?.query || configuration || {};
+    const found = collection.filter((item) =>
+      Object.keys(query).every((key) => item[key] === query[key])
+    );
+    return found.map(createDocument);
+  };
 
-    for (let x = 1; x <= 10; x++) {
-      many.push(createDocument(configuration.query));
+  dataStubs.updateOne.default = function (configuration) {
+    const query = configuration?.query || {};
+    const update = configuration?.update || {};
+    const idx = collection.findIndex((item) =>
+      Object.keys(query).every((key) => item[key] === query[key])
+    );
+    if (idx !== -1) {
+      Object.assign(collection[idx], update);
+      return { updated: true };
     }
-    return many;
+    return { updated: false };
   };
 
-  dataStubs.updateOne.default = function () {
-    return { updated: true };
-  };
-
-  dataStubs.updateMany.default = function () {
-    return { updated: true };
-  };
-
-  dataStubs.deleteOne.default = function () {
-    return { deletedCount: 1 };
+  dataStubs.deleteOne.default = function (configuration) {
+    const query = configuration?.query || configuration || {};
+    const idx = collection.findIndex((item) =>
+      Object.keys(query).every((key) => item[key] === query[key])
+    );
+    if (idx !== -1) {
+      collection.splice(idx, 1);
+      return { deletedCount: 1 };
+    }
+    return { deletedCount: 0 };
   };
 
   dataStubs.raw.default = {
-    countDocuments: () => 0,
+    countDocuments: (query) => {
+      if (!query) return collection.length;
+      return collection.filter((item) =>
+        Object.keys(query).every((key) => item[key] === query[key])
+      ).length;
+    },
   };
 
   return dataStubs;
 }
 
-/**
- * @typedef {Object} ModelStub
- * @property {{default:(data:object) => object}} create
- * @property {{default:(data: {entries: object[]}) => object}} createMany
- * @property {{default:(configuration:{query:object}) => object}} findOne
- * @property {{default:(configuration:{query:object}) => object}} findMany
- * @property {{default:() => {updated:boolean}}} updateOne
- * @property {{default:() => {updated:boolean}}} updateMany
- * @property {{default:() => {deletedCount: number}}} deleteOne
- * @property {{default:{ countDocuments: () => 0}}} raw
- * @property {(overwrites:object)=> object} createDocument
- * @property {import('./create-stubs-decorator').StubFactory} configureStubs
- */
-
-/**
- * Create a model stub
- * @param {object} defaultData
- * @returns {ModelStub}
- */
 module.exports = (defaultData) => {
   const dataStubs = createStubObject(defaultData);
 
   return {
     ...dataStubs,
-    // Mocks and provides access to the mocked object for data changes assertions.
     configureStubs: createStubsDecorator(dataStubs, {
       keyPattern: { fieldA: 1, fieldB: 1 },
     }),
