@@ -1,4 +1,4 @@
-function generateASTFirstPhase(tree, nodeIndices, nodes, isChild) {
+function generateASTFirstPhase(tree, nodeIndices, nodes) {
   nodeIndices.forEach((nodeIndex) => {
     const node = nodes[nodeIndex];
     const nodeAttributes = node.attributes || {};
@@ -10,13 +10,14 @@ function generateASTFirstPhase(tree, nodeIndices, nodes, isChild) {
       constraints,
       possibleValues,
       isOptional,
-      http_method,
-      http_path,
+      http_method: httpMethod,
+      http_path: httpPath,
       commentText,
       arrayChildrenType,
     } = nodeAttributes;
-    const isEndpoint = !!(http_method && http_path);
+    const isEndpoint = !!(httpMethod && httpPath);
     if (name) {
+      // eslint-disable-next-line no-param-reassign
       tree[name] = {
         alias,
         isRoot,
@@ -24,8 +25,8 @@ function generateASTFirstPhase(tree, nodeIndices, nodes, isChild) {
         dataType: type,
         constraints,
         possibleValues, // Can make this new Set
-        http_method,
-        http_path,
+        http_method: httpMethod,
+        http_path: httpPath,
         isEndpoint,
         commentText,
         arrayChildrenType,
@@ -33,7 +34,7 @@ function generateASTFirstPhase(tree, nodeIndices, nodes, isChild) {
         children: {},
       };
       if (node.children) {
-        generateASTFirstPhase(tree[name].children, node.children, nodes, true);
+        generateASTFirstPhase(tree[name].children, node.children, nodes);
       }
     }
   });
@@ -44,7 +45,7 @@ function extractASTPath(path, AST) {
   let pathFound = true;
   let extractedASTPathValue = AST;
   const ptl = pathTokens.length;
-  for (var x = 0; x < ptl; x++) {
+  for (let x = 0; x < ptl; x++) {
     const astkey = pathTokens[x];
     if (!AST[astkey]) {
       pathFound = false;
@@ -59,10 +60,11 @@ function extractASTPath(path, AST) {
 
 function processSpreads(spreads, node, AST) {
   spreads.forEach((spreadPath) => {
-    //console.log(node, spreadPath, AST, 'CHECKING');
+    // console.log(node, spreadPath, AST, 'CHECKING');
     // console.log(AST);
     const extractedPathValue = extractASTPath(spreadPath, AST);
     // console.log('ExtractedValue', extractedPathValue);
+    // eslint-disable-next-line no-param-reassign
     node.children = { ...node.children, ...extractedPathValue.children };
   });
 }
@@ -78,8 +80,8 @@ function fillInSpreadVals(AST, trueAST) {
     }
   });
 }
-function generateAST(tree, nodeIndices, nodes, isChild) {
-  const ASTInit = generateASTFirstPhase(tree, nodeIndices, nodes, isChild);
+function generateAST(tree, nodeIndices, nodes) {
+  const ASTInit = generateASTFirstPhase(tree, nodeIndices, nodes);
   // We need to loop through and attend to things like spread operands before returning final object
   // console.log(ASTInit, '== == == ==');
   fillInSpreadVals(ASTInit, ASTInit);

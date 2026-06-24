@@ -1,8 +1,6 @@
-const { toKebabCase, writeFileWithDirs } = require('./util-helpers');
-
 function getReferencedTypeFromAST(type, AST) {
-  let t = type.replace(/[$#]/g, '');
-  let [parent, key] = t.split('.');
+  const t = type.replace(/[$#]/g, '');
+  const [parent, key] = t.split('.');
   // console.log(parent, key);
   let referencedType;
   if (parent && key) {
@@ -22,49 +20,31 @@ function getReferencedTypeFromAST(type, AST) {
   // console.log(referencedType, AST);
   return referencedType;
 }
-function l(k, logdata) {
-  if ({ body: 1, service: 1 }[k]) {
-    console.log(logdata);
-  }
-}
-function generateTypeScriptType(AST, tabIndexCount = 0, trueAST) {
-  let typeScriptStringTokens = [];
-  let generatedTypes = [];
+function generateTypeScriptType(AST, tabIndexCount = 0, trueAST = AST) {
+  const typeScriptStringTokens = [];
   const keys = Object.keys(AST);
   keys.forEach((k) => {
     let typeBlockOpened = false;
-    let node = AST[k];
+    const originalNode = AST[k] || {};
+    const node = { ...originalNode };
     if (node?.dataType?.includes('#')) {
-      const astReferenceObject = getReferencedTypeFromAST(
-        node.dataType,
-        trueAST,
-      );
+      const astReferenceObject = getReferencedTypeFromAST(node.dataType, trueAST);
       if (typeof astReferenceObject === 'object') {
-        // node = astReferenceObject; //this style uses the entire reference, but do we only want the children? Todl as a review
         node.children = astReferenceObject.children;
-        AST[k] = node;
-        // console.log(k, AST[k]);
       }
-    } else if (
-      node?.dataType === 'array' &&
-      node?.arrayChildrenType?.includes('#')
-    ) {
-      const astReferenceObject = getReferencedTypeFromAST(
-        node.arrayChildrenType,
-        trueAST,
-      );
+    } else if (node?.dataType === 'array' && node?.arrayChildrenType?.includes('#')) {
+      const astReferenceObject = getReferencedTypeFromAST(node.arrayChildrenType, trueAST);
       // console.log(astReferenceObject);
       if (typeof astReferenceObject === 'object') {
         node.children = astReferenceObject.children;
-        AST[k] = node;
       }
     }
     const {
       isOptional,
       isRoot,
       dataType,
-      http_method,
-      http_path,
+      http_method: httpMethod,
+      http_path: httpPath,
       commentText,
       possibleValues,
       arrayChildrenType,
@@ -81,23 +61,19 @@ function generateTypeScriptType(AST, tabIndexCount = 0, trueAST) {
       const indentationPrefix = !isRoot ? tabs : '';
       const arrayOpeningPrefix = dataType === 'array' ? '[' : '';
       if (commentText) {
-        typeScriptStringTokens.push(
-          `${indentationPrefix}/** ${commentText} */`,
-        );
+        typeScriptStringTokens.push(`${indentationPrefix}/** ${commentText} */`);
       }
       typeScriptStringTokens.push(
-        `${indentationPrefix}${declarationSuffix}${k}${optionalSuffix}${equalitySuffix}${arrayOpeningPrefix}{`,
+        `${indentationPrefix}${declarationSuffix}${k}${optionalSuffix}${equalitySuffix}${arrayOpeningPrefix}{`
       );
       typeBlockOpened = true;
-      if (http_method && http_path) {
+      if (httpMethod && httpPath) {
         const inlineTabs = new Array(tabIndexCount + 1).fill('  ').join('');
-        typeScriptStringTokens.push(
-          `${inlineTabs}HTTP_METHOD:'${http_method}';`,
-        );
-        typeScriptStringTokens.push(`${inlineTabs}HTTP_PATH:'${http_path}';`);
+        typeScriptStringTokens.push(`${inlineTabs}HTTP_METHOD:'${httpMethod}';`);
+        typeScriptStringTokens.push(`${inlineTabs}HTTP_PATH:'${httpPath}';`);
       }
     } else {
-      let dataTypeToRender = dataType; //.replace('#', '').replace('.', "['");
+      let dataTypeToRender = dataType; // .replace('#', '').replace('.', "['");
       if (dataTypeToRender?.includes('#')) {
         dataTypeToRender = getReferencedTypeFromAST(dataType, trueAST);
       }
@@ -116,12 +92,12 @@ function generateTypeScriptType(AST, tabIndexCount = 0, trueAST) {
       typeScriptStringTokens.push(
         `${tabs}${k}${optionalSuffix}: ${arrayOpeningPrefix}${
           dataTypeToRender || 'any'
-        }${arrayClosingSuffix};`,
+        }${arrayClosingSuffix};`
       );
     }
     if (nodeHasChildren) {
       typeScriptStringTokens.push(
-        generateTypeScriptType(node.children, tabIndexCount + 1, trueAST),
+        generateTypeScriptType(node.children, tabIndexCount + 1, trueAST)
       );
     }
 
@@ -131,9 +107,7 @@ function generateTypeScriptType(AST, tabIndexCount = 0, trueAST) {
       const arrayClosingSuffix = dataType === 'array' ? ']' : '';
       // const terminationSuffix = isRoot ? ' = ' : ': ';
       const indentationPrefix = !isRoot ? tabs : '';
-      typeScriptStringTokens.push(
-        `${indentationPrefix}}${arrayClosingSuffix};`,
-      );
+      typeScriptStringTokens.push(`${indentationPrefix}}${arrayClosingSuffix};`);
       if (isRoot) {
         typeScriptStringTokens.push(`\nexport { ${k} };\n\n`);
         // writeFileWithDirs('./utype.ts', typeScriptStringTokens.join('\n'));

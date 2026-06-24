@@ -1,0 +1,178 @@
+{
+  "info": {
+    "name": "Creator Card API Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Postman collection for Creator Card microservice assessment against deployed URL."
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://web-production-2d4a9.up.railway.app"
+    },
+    {
+      "key": "slug_suffix",
+      "value": "{{randomSlugSuffix}}"
+    }
+  ],
+  "item": [
+    {
+      "name": "Set random slug suffix",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const suffix = Math.random().toString(36).substring(2, 8);",
+              "pm.collectionVariables.set('randomSlugSuffix', suffix);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "url": "{{base_url}}/creator-cards",
+        "method": "GET",
+        "header": []
+      }
+    },
+    {
+      "name": "Create public card",
+      "request": {
+        "url": "{{base_url}}/creator-cards",
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"George Cooks\",\n  \"description\": \"Weekly cooking podcast\",\n  \"slug\": \"george-cooks-{{slug_suffix}}\",\n  \"creator_reference\": \"crt_8f2k1m9x4p7w3q5z\",\n  \"links\": [{ \"title\": \"YouTube\", \"url\": \"https://youtube.com/@georgecooks\" }],\n  \"service_rates\": {\n    \"currency\": \"NGN\",\n    \"rates\": [{ \"name\": \"IG Story Post\", \"description\": \"One story mention\", \"amount\": 5000000 }]\n  },\n  \"status\": \"published\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "const responseJson = pm.response.json();",
+              "pm.test('Code is success', function () { pm.expect(responseJson.status).to.eql('success'); });",
+              "pm.test('Access code is null for public cards', function () { pm.expect(responseJson.data.access_code).to.eql(null); });",
+              "pm.test('ID is present and _id is absent', function () { pm.expect(responseJson.data.id).to.be.a('string'); pm.expect(responseJson.data._id).to.be.undefined; });",
+              "pm.collectionVariables.set('public_card_slug', responseJson.data.slug);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create private card",
+      "request": {
+        "url": "{{base_url}}/creator-cards",
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"VIP Rate Card\",\n  \"slug\": \"vip-rate-card-{{slug_suffix}}\",\n  \"creator_reference\": \"crt_x9y8z7w6v5u4t3s2\",\n  \"status\": \"published\",\n  \"access_type\": \"private\",\n  \"access_code\": \"A1B2C3\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "const responseJson = pm.response.json();",
+              "pm.test('Private card stored with access_type private', function () { pm.expect(responseJson.data.access_type).to.eql('private'); });",
+              "pm.test('Access code returned in creation response', function () { pm.expect(responseJson.data.access_code).to.eql('A1B2C3'); });",
+              "pm.collectionVariables.set('private_card_slug', responseJson.data.slug);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retrieve public card",
+      "request": {
+        "url": "{{base_url}}/creator-cards/{{public_card_slug}}",
+        "method": "GET",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "const responseJson = pm.response.json();",
+              "pm.test('Access code omitted from public retrieval', function () { pm.expect(responseJson.data.access_code).to.be.undefined; });",
+              "pm.test('Status is success', function () { pm.expect(responseJson.status).to.eql('success'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retrieve private card with access code",
+      "request": {
+        "url": "{{base_url}}/creator-cards/{{private_card_slug}}?access_code=A1B2C3",
+        "method": "GET",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "const responseJson = pm.response.json();",
+              "pm.test('Access code omitted from retrieval response', function () { pm.expect(responseJson.data.access_code).to.be.undefined; });",
+              "pm.test('Access type remains private', function () { pm.expect(responseJson.data.access_type).to.eql('private'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete public card",
+      "request": {
+        "url": "{{base_url}}/creator-cards/{{public_card_slug}}",
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"creator_reference\": \"crt_8f2k1m9x4p7w3q5z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+              "const responseJson = pm.response.json();",
+              "pm.test('Deleted timestamp is present', function () { pm.expect(responseJson.data.deleted).to.be.a('number'); });"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    }
+  ]
+}
